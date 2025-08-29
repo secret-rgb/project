@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TeamSphere — Chat & Video</title>
+<style>
+  :root {
+    --bg:#0b1020; --card:#111732; --muted:#8da0c9; --text:#e9eefc;
+    --accent:#6aa0ff; --accent2:#9dd47a; --danger:#ff6b6b; --warn:#ffb020; --border:#25315a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;color:var(--text);background:radial-gradient(1000px 600px at 10% -10%,#1b2450,transparent),var(--bg)}
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(11,16,32,.75);backdrop-filter:blur(8px)}
+  .brand{font-weight:700}
+  .badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:#0f1733;color:#a8b5e6;margin-left:6px}
+  main{padding:16px;display:grid;gap:16px;grid-template-columns:260px 1fr 380px}
+  @media (max-width:1080px){main{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  h3,h4{margin:8px 0 10px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  input,select,button,textarea{border-radius:10px;border:1px solid var(--border);padding:9px 11px;background:#0f1733;color:var(--text);font:inherit;outline:none}
+  input::placeholder{color:#7d8bb9}
+  button{background:linear-gradient(180deg,#2b4ae6,#1634c9);border:none;cursor:pointer}
+  button.secondary{background:#243059}
+  button.warn{background:linear-gradient(180deg,#ffb020,#e08900)}
+  button.danger{background:linear-gradient(180deg,#ff6b6b,#de3e3e)}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  .list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--border);border-radius:10px;background:#0f1733}
+  .muted{color:var(--muted);font-size:12px}
+  .pill{padding:4px 8px;border-radius:999px;border:1px solid var(--border);background:#0a1230;color:var(--muted);font-size:12px}
+  .chat{display:grid;grid-template-rows:1fr auto;gap:8px;height:420px}
+  .scroll{overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;background:#0f1733}
+  .msg{display:grid;gap:4px;padding:8px;border:1px solid var(--border);border-radius:10px;background:#0b1533}
+  .msg.me{background:#0b2e5a;border-color:#2b4ae6}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .video-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  video{width:100%;background:#000;border-radius:8px;min-height:160px}
+  .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#12214a;border:1px solid var(--border);padding:10px 14px;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.35);z-index:1000;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <span class="brand">TeamSphere</span>
+    <span class="badge" id="room-badge">room: none</span>
+    <span class="badge" id="role-badge">role: guest</span>
+  </div>
+  <div class="muted" id="status">Idle</div>
+</header>
+
+<main>
+  <!-- Left: Join + People -->
+  <section class="card">
+    <h3>Join</h3>
+    <div class="row">
+      <input id="name" placeholder="Your name" />
+      <input id="room" placeholder="Room (e.g., general)" />
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="pin" placeholder="Admin PIN (optional)" />
+      <button id="join">Join</button>
+      <button id="leave" class="secondary" disabled>Leave</button>
+    </div>
+    <p class="muted">Share the room name. Admin enters the PIN to unlock controls.</p>
+
+    <div style="height:10px"></div>
+    <h4>Participants</h4>
+    <ul class="list" id="people"></ul>
+  </section>
+
+  <!-- Center: Chat -->
+  <section class="card">
+    <h3>Chat</h3>
+    <div class="chat">
+      <div id="chat" class="scroll" aria-live="polite"></div>
+      <div class="row">
+        <input id="chatInput" placeholder="Type a message..." />
+        <button id="send">Send</button>
+      </div>
+      <div class="muted" id="chatNote" style="display:none">Chat is muted by admin.</div>
+    </div>
+  </section>
+
+  <!-- Right: Video + Admin -->
+  <section class="card">
+    <h3>Video meeting</h3>
+    <div class="video-grid">
+      <div><div class="muted">Local</div><video id="localVideo" autoplay playsinline muted></video></div>
+      <div><div class="muted">Remote</div><video id="remoteVideo" autoplay playsinline></video></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="startCall">Start call</button>
+      <button id="answerCall" class="secondary" disabled>Answer</button>
+      <button id="endCall" class="danger" disabled>End</button>
+    </div>
+    <div class="muted" id="callStatus" style="margin-top:6px">No call</div>
+
+    <div class="card" style="margin-top:12px">
+      <h4>Admin console</h4>
+      <div class="muted" id="adminHint">Enter the PIN on join to unlock controls.</div>
+      <div id="adminControls" style="display:none">
+        <div class="grid-2">
+          <button id="announce" class="warn">Broadcast announcement</button>
+          <button id="toggleMute" class="secondary">Toggle mute all</button>
+        </div>
+        <div class="grid-2" style="margin-top:8px">
+          <button id="toggleLock" class="secondary">Toggle lock room</button>
+          <button id="endMeeting" class="danger">End meeting</button>
+        </div>
+        <div style="margin-top:8px" class="grid-2">
+          <div><span class="muted">Room locked:</span> <span class="pill" id="lockedState">false</span></div>
+          <div><span class="muted">Muted all:</span> <span class="pill" id="mutedState">false</span></div>
+        </div>
+        <div style="margin-top:8px" class="row">
+          <select id="kickSelect"></select>
+          <button id="kick" class="danger">Kick</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<!-- Firebase SDK (Compat for simplicity) -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+/* ===== CONFIG — replace with your Firebase project ===== */
+ const firebaseConfig = {
+  apiKey: "AIzaSyD...yourKey...",
+  authDomain: "your-project-name.firebaseapp.com",
+  databaseURL: "https://your-project-name-default-rtdb.firebaseio.com",
+  projectId: "your-project-name",
+  storageBucket: "your-project-name.appspot.com",
+  messagingSenderId: "123456789012",
+  appId: "1:123456789012:web:abcdef123456"
+};
+
+};
+
+};
+/* ===== Admin PIN (client-visible; for serious use add Auth + rules) ===== */
+const ADMIN_PIN = "452019";
+
+/* ===== Init ===== */
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* ===== State ===== */
+const me = crypto.randomUUID();
+const state = {
+  joined:false, room:"", name:"", isAdmin:false,
+  flags:{ locked:false, mutedAll:false, ended:false },
+  participants:{}, // id -> {name,isAdmin}
+  inCall:false, incomingOffer:null, peerId:null
+};
+
+/* ===== UI refs ===== */
+const ui = {
+  status: document.getElementById('status'),
+  roomBadge: document.getElementById('room-badge'),
+  roleBadge: document.getElementById('role-badge'),
+  name: document.getElementById('name'),
+  room: document.getElementById('room'),
+  pin: document.getElementById('pin'),
+  join: document.getElementById('join'),
+  leave: document.getElementById('leave'),
+
+  people: document.getElementById('people'),
+
+  chat: document.getElementById('chat'),
+  chatInput: document.getElementById('chatInput'),
+  send: document.getElementById('send'),
+  chatNote: document.getElementById('chatNote'),
+
+  localVideo: document.getElementById('localVideo'),
+  remoteVideo: document.getElementById('remoteVideo'),
+  startCall: document.getElementById('startCall'),
+  answerCall: document.getElementById('answerCall'),
+  endCall: document.getElementById('endCall'),
+  callStatus: document.getElementById('callStatus'),
+
+  adminHint: document.getElementById('adminHint'),
+  adminControls: document.getElementById('adminControls'),
+  announce: document.getElementById('announce'),
+  toggleMute: document.getElementById('toggleMute'),
+  toggleLock: document.getElementById('toggleLock'),
+  endMeeting: document.getElementById('endMeeting'),
+  lockedState: document.getElementById('lockedState'),
+  mutedState: document.getElementById('mutedState'),
+  kickSelect: document.getElementById('kickSelect'),
+  kick: document.getElementById('kick'),
+
+  toast: document.getElementById('toast')
+};
+
+function setStatus(t){ ui.status.textContent = t; }
+function toast(t, ms=2000){ ui.toast.textContent=t; ui.toast.style.display='block'; setTimeout(()=>ui.toast.style.display='none', ms); }
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#039;' }[c])); }
+function updateBadges(){
+  ui.roomBadge.textContent = 'room: ' + (state.room||'none');
+  ui.roleBadge.textContent = 'role: ' + (state.isAdmin ? 'admin':'member');
+}
+
+/* ===== Paths ===== */
+const rPath = (p)=>`rooms/${state.room}/${p}`;
+const refRoom = (p)=>db.ref(rPath(p));
+
+/* ===== Join / Leave ===== */
+async function joinRoom(){
+  const room = (ui.room.value||'').trim(); const name = (ui.name.value||'').trim() || 'Guest';
+  const pin = (ui.pin.value||'').trim(); const isAdmin = pin && pin===ADMIN_PIN;
+  if (!room){ toast('Enter a room name'); return; }
+
+  // Check lock (best-effort)
+  const flagsSnap = await db.ref(`rooms/${room}/flags`).get();
+  const locked = flagsSnap.exists() && flagsSnap.val().locked;
+  if (locked && !isAdmin){ toast('Room is locked by admin'); return; }
+
+  state.room = room; state.name = name; state.isAdmin = !!isAdmin; state.joined = true;
+  updateBadges(); setStatus(`Joined ${room} as ${name}${isAdmin?' (admin)':''}`);
+
+  // Presence
+  await db.ref(`rooms/${room}/participants/${me}`).set({ name, isAdmin: !!isAdmin, at: Date.now() });
+  db.ref(`rooms/${room}/participants`).on('value', (snap)=>{
+    state.participants = snap.val()||{};
+    renderPeople();
+  });
+
+  // Flags
+  db.ref(`rooms/${room}/flags`).on('value', (snap)=>{
+    state.flags = Object.assign({locked:false, mutedAll:false, ended:false}, snap.val()||{});
+    ui.lockedState.textContent = String(state.flags.locked);
+    ui.mutedState.textContent = String(state.flags.mutedAll);
+    ui.chatNote.style.display = (state.flags.mutedAll ? 'block':'none');
+    if (state.flags.ended) toast('Meeting ended by admin');
+  });
+
+  // Chat
+  db.ref(`rooms/${room}/messages`).off(); ui.chat.innerHTML = '';
+  db.ref(`rooms/${room}/messages`).limitToLast(200).on('child_added', (snap)=> {
+    const m = snap.val();
+    addMsg(m.uid===me ? 'me': m.name, m.text, m.at, m.uid===me);
+  });
+
+  // Kicks
+  db.ref(`rooms/${room}/kicks/${me}`).on('value', (snap)=>{
+    if (snap.exists()){ toast('You were removed by admin', 2500); leaveRoom(); }
+  });
+
+  // WebRTC signaling
+  watchOffers();
+
+  // UI enable
+  ui.join.disabled = true; ui.leave.disabled = false;
+  ui.send.disabled = false; ui.chatInput.disabled = false;
+  ui.startCall.disabled = false; ui.endCall.disabled = true; ui.answerCall.disabled = true;
+  ui.adminHint.style.display = state.isAdmin ? 'none':'block';
+  ui.adminControls.style.display = state.isAdmin ? 'block':'none';
+}
+
+async function leaveRoom(){
+  if (!state.joined) return;
+  // presence off
+  try { await db.ref(`rooms/${state.room}/participants/${me}`).remove(); } catch{}
+  cleanupCall(true);
+  // listeners off
+  db.ref(`rooms/${state.room}/participants`).off();
+  db.ref(`rooms/${state.room}/flags`).off();
+  db.ref(`rooms/${state.room}/messages`).off();
+  db.ref(`rooms/${state.room}/kicks/${me}`).off();
+  db.ref(`rooms/${state.room}/webrtc/${me}`).remove().catch(()=>{});
+  state.joined=false; state.room=""; state.name=""; state.isAdmin=false;
+  updateBadges(); setStatus('Idle'); ui.people.innerHTML=''; ui.chat.innerHTML='';
+  ui.join.disabled=false; ui.leave.disabled=true; ui.send.disabled=true; ui.chatInput.disabled=true;
+  ui.startCall.disabled=true; ui.answerCall.disabled=true; ui.endCall.disabled=true;
+  ui.adminControls.style.display='none'; ui.adminHint.style.display='block';
+}
+
+/* ===== Render ===== */
+function renderPeople(){
+  ui.people.innerHTML = '';
+  ui.kickSelect.innerHTML = '<option value="">Select user</option>';
+  const entries = Object.entries(state.participants);
+  entries.forEach(([id,u])=>{
+    const li = document.createElement('li'); li.className='item';
+    li.innerHTML = `<div><strong>${escapeHtml(u.name)}</strong> ${u.isAdmin?'<span class="pill">admin</span>':''}</div>
+                    <div class="muted">${id.slice(0,8)}</div>`;
+    ui.people.appendChild(li);
+    if (state.isAdmin && !u.isAdmin && id!==me){
+      const opt = document.createElement('option'); opt.value=id; opt.textContent=`${u.name} (${id.slice(0,6)})`;
+      ui.kickSelect.appendChild(opt);
+    }
+  });
+}
+
+/* ===== Chat ===== */
+function addMsg(name, text, at, isMe){
+  const div = document.createElement('div'); div.className='msg'+(isMe?' me':'');
+  const when = new Date(at||Date.now()).toLocaleTimeString();
+  div.innerHTML = `<div style="display:flex;justify-content:space-between">
+      <div><strong>${escapeHtml(name)}</strong></div><div class="muted">${when}</div></div>
+      <div>${escapeHtml(text).replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank">$1</a>')}</div>`;
+  ui.chat.appendChild(div); ui.chat.scrollTop = ui.chat.scrollHeight;
+}
+
+async function sendMsg(){
+  if (!state.joined) return;
+  if (state.flags.mutedAll && !state.isAdmin){ toast('Chat is muted'); return; }
+  const text = ui.chatInput.value.trim(); if (!text) return;
+  const msg = { uid: me, name: state.name || 'Guest', text, at: Date.now(), room: state.room };
+  await db.ref(`rooms/${state.room}/messages`).push().set(msg);
+  ui.chatInput.value=''; 
+}
+
+/* ===== Admin controls ===== */
+ui.announce.onclick = async ()=>{
+  if (!state.isAdmin) return;
+  const text = prompt('Announcement message'); if (!text) return;
+  await db.ref(`rooms/${state.room}/messages`).push().set({ uid:'system', name:'announcement', text, at:Date.now() });
+};
+ui.toggleMute.onclick = async ()=>{
+  if (!state.isAdmin) return;
+  const next = !state.flags.mutedAll;
+  await db.ref(`rooms/${state.room}/flags`).update({ mutedAll: next });
+};
+ui.toggleLock.onclick = async ()=>{
+  if (!state.isAdmin) return;
+  const next = !state.flags.locked;
+  await db.ref(`rooms/${state.room}/flags`).update({ locked: next });
+};
+ui.endMeeting.onclick = async ()=>{
+  if (!state.isAdmin) return;
+  await db.ref(`rooms/${state.room}/flags`).update({ ended:true, mutedAll:true });
+  await db.ref(`rooms/${state.room}/messages`).push().set({ uid:'system', name:'system', text:'Meeting ended by admin', at:Date.now() });
+};
+ui.kick.onclick = async ()=>{
+  if (!state.isAdmin) return;
+  const id = ui.kickSelect.value; if (!id) return;
+  await db.ref(`rooms/${state.room}/kicks/${id}`).set(true);
+  setTimeout(()=>db.ref(`rooms/${state.room}/kicks/${id}`).remove(), 5000);
+  toast('Kick sent');
+};
+
+/* ===== WebRTC (2 peers) ===== */
+const ICE = { iceServers:[ { urls:'stun:stun.l.google.com:19302' } ] };
+let pc = null; let localStream = null;
+
+async function ensureMedia(){
+  if (localStream) return localStream;
+  localStream = await navigator.mediaDevices.getUserMedia({ video:true, audio:true });
+  ui.localVideo.srcObject = localStream;
+  return localStream;
+}
+
+function createPeer(){
+  pc = new RTCPeerConnection(ICE);
+  pc.onicecandidate = (e)=>{
+    if (e.candidate){
+      db.ref(`rooms/${state.room}/webrtc/${me}/candidates`).push(e.candidate.toJSON());
+    }
+  };
+  pc.ontrack = (e)=>{
+    ui.remoteVideo.srcObject = e.streams[0];
+  };
+  return pc;
+}
+
+async function startCall(){
+  if (!state.joined || state.inCall) return;
+  await ensureMedia();
+  createPeer();
+  localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
+  const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+  await db.ref(`rooms/${state.room}/webrtc/${me}`).set({ offer, at:Date.now() });
+  state.inCall = true; ui.startCall.disabled = true; ui.endCall.disabled = false; ui.callStatus.textContent='Calling...';
+}
+
+async function answerCall(){
+  if (!state.inCall && state.incomingOffer){
+    await ensureMedia();
+    createPeer();
+    localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
+    await pc.setRemoteDescription(new RTCSessionDescription(state.incomingOffer.offer));
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    await db.ref(`rooms/${state.room}/webrtc/${me}/answer`).set(answer);
+    state.incomingOffer = null;
+    ui.answerCall.disabled = true; ui.endCall.disabled = true; // enable after connected
+    ui.callStatus.textContent='Answering...';
+  }
+}
+
+function cleanupCall(endRemote=false){
+  if (pc){ try{ pc.getSenders().forEach(s=>s.track&&s.track.stop()); pc.close(); }catch{} pc=null; }
+  if (endRemote){ try{ ui.remoteVideo.srcObject && ui.remoteVideo.srcObject.getTracks().forEach(t=>t.stop()); }catch{} ui.remoteVideo.srcObject=null; }
+  state.inCall=false; ui.startCall.disabled = !state.joined; ui.endCall.disabled = true; ui.answerCall.disabled = !state.incomingOffer;
+  ui.callStatus.textContent='No call';
+}
+
+async function endCall(){
+  cleanupCall(true);
+  await db.ref(`rooms/${state.room}/webrtc/${me}`).remove().catch(()=>{});
+}
+
+function watchOffers(){
+  // watch all peers' webrtc nodes
+  db.ref(`rooms/${state.room}/webrtc`).on('child_added', async (snap)=>{
+    const peerId = snap.key; if (peerId===me) return;
+    const data = snap.val();
+    if (data && data.offer && !state.inCall){
+      state.incomingOffer = { from: peerId, offer: data.offer };
+      ui.answerCall.disabled = false; ui.callStatus.textContent = 'Incoming call';
+      state.peerId = peerId;
+    }
+  });
+  // answer updates
+  db.ref(`rooms/${state.room}/webrtc`).on('child_changed', async (snap)=>{
+    const peerId = snap.key; if (peerId===me) return;
+    const data = snap.val();
+    // If our offer was answered
+    if (data && data.answer && state.inCall && pc && pc.signalingState!=='stable'){
+      await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+      ui.callStatus.textContent='Connected';
+      ui.endCall.disabled = false;
+    }
+  });
+  // ICE candidates flow
+  db.ref(`rooms/${state.room}/webrtc`).on('child_added', (snap)=>{
+    // candidates are per peer; separate listener added below
+  });
+  // Listen to candidates of the other peer
+  db.ref(`rooms/${state.room}/webrtc`).on('value', (snap)=>{
+    const val = snap.val()||{};
+    Object.entries(val).forEach(([peerId, node])=>{
+      if (peerId===me) return;
+      if (node && node.candidates){
+        Object.values(node.candidates).forEach(async (cand)=>{
+          if (pc){
+            try{ await pc.addIceCandidate(new RTCIceCandidate(cand)); }catch(e){}
+          }
+        });
+      }
+    });
+  });
+}
+
+/* ===== Events ===== */
+ui.join.onclick = joinRoom;
+ui.leave.onclick = leaveRoom;
+ui.send.onclick = sendMsg;
+ui.chatInput.addEventListener('keydown', (e)=>{ if (e.key==='Enter'){ e.preventDefault(); sendMsg(); } });
+
+ui.startCall.onclick = startCall;
+ui.answerCall.onclick = answerCall;
+ui.endCall.onclick = endCall;
+
+/* ===== Initial UI ===== */
+updateBadges();
+ui.send.disabled = true; ui.chatInput.disabled = true; ui.startCall.disabled = true; ui.answerCall.disabled = true; ui.endCall.disabled = true;
+
+/* ===== Notes =====
+- This demo is 2-party video. Multi-party requires a mesh (one RTCPeerConnection per participant) or an SFU.
+- Admin PIN is visible in source; use Firebase Auth + rules for real security.
+- Realtime Database in test mode is open; add rules before production.
+*/
+</script>
+</body>
+</html>
